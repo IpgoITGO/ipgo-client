@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { server } from '../../mocks/server'
 import {
@@ -9,6 +9,7 @@ import {
   CONNECTION_FAILED,
   errorText,
   hasAccessToken,
+  refreshAccessToken,
   setAccessToken,
   setApiRequestReadinessCheck,
 } from './client'
@@ -419,6 +420,67 @@ describe('apiRequest의 액세스 JWT 자동 갱신', () => {
     expect(calls).toEqual({ refresh: 1, data: 1 })
     expect(hasAccessToken()).toBe(false)
     expect(expired).toHaveBeenCalled()
+  })
+
+  it('갱신을 기다리는 동안 로그인으로 받은 토큰은 늦은 갱신 실패로 지우지 않는다', async () => {
+    let release = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    onTestFinished(() => release())
+    server.use(
+      http.get('/api/auth/csrf', () =>
+        HttpResponse.json({ headerName: 'X-CSRF-TOKEN', token: 'csrf' }),
+      ),
+      http.post('/api/auth/refresh', async () => {
+        await released
+        return HttpResponse.json(
+          { code: 'INVALID_REFRESH_TOKEN', message: '다시 로그인' },
+          { status: 401 },
+        )
+      }),
+      http.get('/api/data', ({ request }) =>
+        HttpResponse.json({ auth: request.headers.get('Authorization') }),
+      ),
+    )
+    const expired = vi.fn()
+    window.addEventListener(AUTH_EXPIRED_EVENT, expired)
+
+    const refresh = refreshAccessToken()
+    setAccessToken('login')
+    release()
+
+    await expect(refresh).rejects.toMatchObject({ status: 401 })
+    window.removeEventListener(AUTH_EXPIRED_EVENT, expired)
+    expect(expired).not.toHaveBeenCalled()
+    expect(await apiRequest('/data')).toEqual({ auth: 'Bearer login' })
+  })
+
+  it('갱신을 기다리는 동안 로그인했으면 늦게 성공한 갱신 토큰으로 바꾸지 않는다', async () => {
+    let release = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    onTestFinished(() => release())
+    server.use(
+      http.get('/api/auth/csrf', () =>
+        HttpResponse.json({ headerName: 'X-CSRF-TOKEN', token: 'csrf' }),
+      ),
+      http.post('/api/auth/refresh', async () => {
+        await released
+        return HttpResponse.json({ accessToken: 'refreshed' })
+      }),
+      http.get('/api/data', ({ request }) =>
+        HttpResponse.json({ auth: request.headers.get('Authorization') }),
+      ),
+    )
+
+    const refresh = refreshAccessToken()
+    setAccessToken('login')
+    release()
+
+    await refresh
+    expect(await apiRequest('/data')).toEqual({ auth: 'Bearer login' })
   })
 
   it('만료가 아닌 401(로그인 실패 등)은 갱신하지 않는다', async () => {

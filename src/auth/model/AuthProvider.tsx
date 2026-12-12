@@ -75,7 +75,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const signIn = useCallback(
     async (credentials: Credentials) => {
-      queryClient.setQueryData(ME_KEY, await login(credentials))
+      const me = await login(credentials)
+      // 서버가 깨어나는 동안 로그인 화면을 먼저 보여 주므로, 앱 시작 때의 확인이 아직 끝나지
+      // 않았을 수 있다. 그 확인을 멈춰 늦게 온 '로그인 안 됨' 결과가 방금 한 로그인을 덮지 않게 한다.
+      await queryClient.cancelQueries({ queryKey: ME_KEY })
+      queryClient.setQueryData(ME_KEY, me)
       setSessionExpired(false)
     },
     [queryClient],

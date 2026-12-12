@@ -94,13 +94,15 @@ export function refreshAccessToken() {
   // 쿠키는 탭 사이에 공유된다. 서로 다른 탭도 갱신을 순서대로 보내야
   // 회전한 리프레시 토큰의 재사용으로 서버 세션이 폐기되지 않는다.
   const renew = async () => {
+    // 서버가 깨어나는 동안 갱신을 기다리다 사용자가 먼저 로그인했으면 그 토큰을 그대로 둔다.
+    const before = accessToken
     try {
       const body = await apiRequest<{ accessToken: string }>(REFRESH_PATH, {
         method: 'POST',
       })
-      setAccessToken(body.accessToken)
+      if (accessToken === before) setAccessToken(body.accessToken)
     } catch (error) {
-      setAccessToken(null)
+      if (accessToken === before) setAccessToken(null)
       throw error
     }
   }
@@ -120,6 +122,9 @@ export async function apiRequest<T>(
   onResponseHeaders?: (headers: Headers) => void,
 ): Promise<T> {
   const needsCsrf = !SAFE_METHODS.has((init?.method ?? 'GET').toUpperCase())
+  // 요청을 시작할 때의 토큰. 응답을 기다리는 동안 로그인으로 토큰이 바뀌었으면
+  // 늦게 온 401은 이전 상태의 결과라 새 로그인을 지우거나 만료로 알리지 않는다.
+  let startToken = accessToken
   let response = await send(path, init, needsCsrf)
 
   // 토큰이 바뀌었을 수 있으므로 403이면 새 토큰으로 한 번만 다시 시도합니다.
@@ -135,12 +140,13 @@ export async function apiRequest<T>(
   // 갱신 요청 자신은 갱신하지 않고, 갱신이 실패하면 그 오류(401)를 그대로 던집니다.
   if (errorBody?.code === 'ACCESS_TOKEN_EXPIRED' && path !== REFRESH_PATH) {
     await refreshAccessToken()
+    startToken = accessToken
     response = await send(path, init, needsCsrf)
     errorBody = response.ok ? null : await readJson<ErrorBody>(response)
   }
 
   if (!response.ok) {
-    if (response.status === 401) {
+    if (response.status === 401 && accessToken === startToken) {
       setAccessToken(null)
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
