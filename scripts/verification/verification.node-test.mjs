@@ -152,7 +152,7 @@ function automationImpact() {
   }
   return {
     changedPaths: [
-      '.github/workflows/vercel-development.yml',
+      '.github/workflows/ci.yml',
       'scripts/verification/verify-local.mjs',
     ],
     beforePackage: structuredClone(pkg),

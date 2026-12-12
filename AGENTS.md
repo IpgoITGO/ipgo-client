@@ -17,22 +17,22 @@
 
 - Jira는 작업명·담당자·기간·상태를, GitHub Issue는 상세 작업과 개발 논의를 기록합니다.
 - Issue·PR 제목이나 branch에는 연결된 Jira 키를 포함합니다.
-- `dev → main` PR 제목에는 운영 배포 후 완료할 Jira 키를 모두 포함합니다. PR 본문만으로는 운영
-  완료 자동화가 키를 찾지 못합니다.
+- `dev → main` PR 제목에는 운영 배포 후 완료할 Jira 키를 모두 포함합니다. 운영 배포 완료에 따른
+  Jira·GitHub Issue 완료 처리는 현재 수동입니다.
 - PR 자동 승인·자동 병합과 Jira 스프린트 자동 배정은 사용하지 않습니다.
 - 미배정 AI 작업은 이석형, 미배정 서버 작업은 정무영을 기본 담당자로 검토합니다. 기존
   담당자가 있거나 양쪽 담당자가 다르면 자동으로 덮어쓰지 않습니다.
-- `dev` PR·push는 CI만 실행합니다. 개발 배포는 정확한 SHA를 승인받은 수동 실행이며,
-  `main` push는 운영 후보 검증과 승격을 시작합니다.
-- 동기화나 배포 workflow를 바꾸면 [자동화 운영](docs/automation.md)과 관련 테스트를 함께
-  갱신합니다.
+- 이 저장소의 GitHub Actions는 `dev` PR·push의 CI와 Jira 동기화만 실행하며 배포하지 않습니다.
+- 화면 배포는 `IpgoITGO/ipgo-infra`의 `vercel/`이 승인된 Client SHA로 단일 Vercel 프로젝트에
+  수행합니다(운영 주소 `https://ipgo.iwhya.kr`, `/api`는 같은 origin에서 Server 서비스로 연결).
+- CI나 동기화 workflow를 바꾸면 [자동화 운영](docs/automation.md)과 관련 테스트를 함께 갱신합니다.
 
 ## 앞으로의 인프라 작업 위치
 
 - AWS 서버·네트워크·DB 인스턴스·S3·SQS·DNS·접근 권한·Secret 리소스·백업·관측성과
   공통 운영 정책의 새 작업은 `IpgoITGO/ipgo-infra`에서 정의·구현·검증하고 운영 문서를 관리합니다.
-- 이 저장소는 화면·브라우저 API 연결·Vercel 배포·프론트 환경 변수와 앱 내부 요청 전달 설정을
-  맡습니다. 예: `/api` 요청 연결은 Client, AWS DNS·네트워크 접근 설정은 Infra 작업입니다.
+- 이 저장소는 화면·브라우저 API 연결·프론트 환경 변수와 앱 내부 요청 전달 설정을 맡습니다.
+  Vercel 프로젝트 설정·배포 조립은 Infra `vercel/`이 맡습니다. 예: `/api` 요청 연결은 Client, AWS DNS·네트워크 접근 설정은 Infra 작업입니다.
 - 기능과 인프라 변경이 함께 필요하면 레포별 Issue·PR을 나눠 연결하고 선행 조건·적용 순서를
   명시합니다. 기존 작업에 새 인프라 요구가 생기면 그 부분부터 Infra 작업으로 분리합니다.
 - 이 기준으로 완료·종료된 작업이나 과거 Issue·PR을 다시 열거나 기존 코드를 옮기지 않습니다.
@@ -65,4 +65,4 @@
 | branch·Issue·PR 흐름 | [작업 흐름](docs/rules/workflow.md) |
 | 문장·commit·Markdown 형식 | [작성 규칙](docs/rules/conventions.md) |
 | 비밀값·공유 파일·외부 영향 | [안전 규칙](docs/rules/safety.md) |
-| Jira·GitHub 동기화와 Vercel 배포 | [자동화 운영](docs/automation.md) |
+| Jira·GitHub 동기화와 CI | [자동화 운영](docs/automation.md) |
