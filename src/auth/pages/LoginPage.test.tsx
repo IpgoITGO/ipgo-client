@@ -147,10 +147,10 @@ describe('LoginPage', () => {
       await user.click(screen.getByRole('button', { name: '로그인' }))
       await vi.waitFor(() => expect(received).toBe(true))
 
+      // 시계가 실제 시간과 함께 흐르므로(느린 CI) 3초 직전 경계 대신 요청 직후와 3초 뒤를 비교합니다.
       const hint = /서버를 준비하고 있어요/
-      act(() => vi.advanceTimersByTime(2900))
       expect(screen.queryByText(hint)).not.toBeInTheDocument()
-      act(() => vi.advanceTimersByTime(200))
+      act(() => vi.advanceTimersByTime(3000))
       expect(screen.getByRole('status')).toHaveTextContent(
         '서버를 준비하고 있어요. 처음 접속하면 30초 정도 걸릴 수 있어요.',
       )
