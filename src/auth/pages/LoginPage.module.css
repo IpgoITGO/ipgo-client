@@ -43,6 +43,15 @@
   width: 100%;
 }
 
+/* 로그인이 오래 걸릴 때 버튼 아래에 보이는 안내 */
+.wait {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-2);
+  font-size: var(--text-caption);
+  text-align: center;
+  word-break: keep-all;
+}
+
 /* 로그인 버튼 아래 가운데 작은 글자 링크. 위쪽 요소는 그대로 두고 안내 문구만 아래로 내려간다 */
 .findRow {
   display: flex;

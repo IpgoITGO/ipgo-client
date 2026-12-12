@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { AppProviders } from '../../app/providers/AppProviders'
 import { routes } from '../../app/router/router'
@@ -116,6 +116,53 @@ describe('LoginPage', () => {
       screen.queryByText('이메일 또는 비밀번호가 맞지 않아요.'),
     ).not.toBeInTheDocument()
   })
+  describe('로그인이 오래 걸릴 때', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('3초가 지나도 끝나지 않으면 서버를 준비하고 있다고 알리고, 끝나면 지운다', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let release = () => {}
+      const released = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      let received = false
+      onTestFinished(() => release())
+      server.use(
+        http.post('/api/auth/login', async () => {
+          received = true
+          await released
+          return HttpResponse.json(
+            { code: 'INVALID_CREDENTIALS', message: '확인해주세요.' },
+            { status: 401 },
+          )
+        }),
+      )
+      const user = userEvent.setup({
+        advanceTimers: vi.advanceTimersByTime.bind(vi),
+      })
+      renderLogin()
+
+      await user.type(await screen.findByLabelText('이메일'), 'seller@a.com')
+      await user.type(screen.getByLabelText('비밀번호'), 'pass1234')
+      await user.click(screen.getByRole('button', { name: '로그인' }))
+      await vi.waitFor(() => expect(received).toBe(true))
+
+      const hint = /서버를 준비하고 있어요/
+      act(() => vi.advanceTimersByTime(2900))
+      expect(screen.queryByText(hint)).not.toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(200))
+      expect(screen.getByRole('status')).toHaveTextContent(
+        '서버를 준비하고 있어요. 처음 접속하면 30초 정도 걸릴 수 있어요.',
+      )
+
+      release()
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        '이메일 또는 비밀번호가 맞지 않아요.',
+      )
+      expect(screen.queryByText(hint)).not.toBeInTheDocument()
+    })
+  })
+
   it('아이디·비밀번호 찾기 링크로 창을 열고, 로그인하기로 이메일을 채운다', async () => {
     const user = userEvent.setup()
     renderLogin()

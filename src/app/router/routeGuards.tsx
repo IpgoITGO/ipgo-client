@@ -22,10 +22,10 @@ function AuthChecking() {
   )
 }
 
+// 서버가 깨어나는 동안(최대 30초 안팎)에도 로그인 확인을 기다리지 않고 로그인 화면부터 보여 준다.
+// 확인 결과 이미 로그인한 사람이면 PublicOnly가 대시보드로 보낸다.
 export function RootRedirect() {
   const { status } = useAuth()
-
-  if (status === 'loading') return <AuthChecking />
 
   return (
     <Navigate
@@ -36,10 +36,9 @@ export function RootRedirect() {
 }
 
 // 로그인한 사람은 로그인·회원가입 화면 대신 늘 대시보드로 보냅니다. (가려던 화면으로 돌려보내지 않음)
+// 로그인 확인 중에는 화면을 먼저 보여 주고, 확인이 끝나 로그인 상태면 그때 대시보드로 보냅니다.
 export function PublicOnly() {
   const { status } = useAuth()
-
-  if (status === 'loading') return <AuthChecking />
 
   return status === 'authenticated' ? (
     <Navigate to="/dashboard" replace />

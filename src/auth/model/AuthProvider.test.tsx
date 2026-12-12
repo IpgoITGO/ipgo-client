@@ -2,12 +2,17 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { AppProviders } from '../../app/providers/AppProviders'
 import { routes } from '../../app/router/router'
 import { server } from '../../mocks/server'
-import { apiRequest, setAccessToken } from '../../shared/api/client'
+import {
+  AUTH_EXPIRED_EVENT,
+  apiRequest,
+  hasAccessToken,
+  setAccessToken,
+} from '../../shared/api/client'
 import { clickSignOut, signInAsSeller } from '../../test/signIn'
 import { expireMockAccessTokens } from '../mocks/handlers'
 
@@ -73,6 +78,52 @@ describe('로그인 상태', () => {
     expect(
       screen.queryByRole('heading', { name: /지금 넣어야 할 상품이 6개/ }),
     ).not.toBeInTheDocument()
+  })
+})
+
+describe('서버가 깨어나는 동안 로그인', () => {
+  it("앱 시작 때의 로그인 확인이 늦게 '로그인 안 됨'으로 끝나도 방금 한 로그인을 지우지 않는다", async () => {
+    // 서버가 깨어나는 동안 시작한 갱신 요청이 로그인보다 늦게 401로 끝나는 상황입니다.
+    let release = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let answered = false
+    onTestFinished(() => release())
+    server.use(
+      http.post('/api/auth/refresh', async () => {
+        await released
+        answered = true
+        return HttpResponse.json(
+          { code: 'INVALID_REFRESH_TOKEN', message: '다시 로그인해주세요.' },
+          { status: 401 },
+        )
+      }),
+    )
+    const expired = vi.fn()
+    window.addEventListener(AUTH_EXPIRED_EVENT, expired)
+    const user = userEvent.setup()
+    renderApp('/login')
+
+    await signInAsSeller(user)
+    expect(
+      await screen.findByRole('heading', { name: /지금 넣어야 할 상품이 6개/ }),
+    ).toBeInTheDocument()
+
+    await act(async () => {
+      release()
+      await vi.waitFor(() => expect(answered).toBe(true))
+      // 늦은 401 응답이 화면까지 처리될 시간을 줍니다.
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    window.removeEventListener(AUTH_EXPIRED_EVENT, expired)
+
+    expect(
+      screen.getByRole('heading', { name: /지금 넣어야 할 상품이 6개/ }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/로그인 시간이 끝났어요/)).not.toBeInTheDocument()
+    expect(expired).not.toHaveBeenCalled()
+    expect(hasAccessToken()).toBe(true)
   })
 })
 

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useLocation } from 'react-router-dom'
 import { z } from 'zod'
@@ -21,6 +21,9 @@ const loginSchema = z.object({
 })
 
 type LoginValues = z.infer<typeof loginSchema>
+
+// 이 시간보다 로그인이 오래 걸리면 서버가 깨어나는 중이라고 알린다.
+const SLOW_LOGIN_MS = 3000
 
 // 아이디 저장: 체크하면 다음에 이메일을 미리 채운다. 이 브라우저에만 남는다.
 const SAVED_EMAIL_KEY = 'ipgo:saved-email'
@@ -51,6 +54,7 @@ export function LoginPage() {
   const [savedEmail] = useState(readSavedEmail)
   const [findOpen, setFindOpen] = useState(false)
   const [saveEmail, setSaveEmail] = useState(savedEmail !== '')
+  const [slow, setSlow] = useState(false)
   const {
     register,
     handleSubmit,
@@ -65,6 +69,7 @@ export function LoginPage() {
   // 성공하면 PublicOnly가 원래 가려던 화면으로 보냅니다.
   const { isPending, run } = useActionLock(async (values: LoginValues) => {
     setSubmitError(null)
+    setSlow(false)
     try {
       await signIn(values)
       writeSavedEmail(saveEmail ? values.email : null)
@@ -78,6 +83,12 @@ export function LoginPage() {
       )
     }
   })
+
+  useEffect(() => {
+    if (!isPending) return
+    const timer = window.setTimeout(() => setSlow(true), SLOW_LOGIN_MS)
+    return () => window.clearTimeout(timer)
+  }, [isPending])
 
   return (
     <AuthShell tab="login" welcome={Boolean(signedUp)}>
@@ -127,6 +138,11 @@ export function LoginPage() {
         >
           로그인
         </Button>
+        {isPending && slow && (
+          <p className={styles.wait} role="status">
+            서버를 준비하고 있어요. 처음 접속하면 30초 정도 걸릴 수 있어요.
+          </p>
+        )}
         <div className={styles.findRow}>
           <button
             className={styles.findLink}
