@@ -1,4 +1,4 @@
-# Jira·GitHub·Vercel 자동화 운영
+# Jira·GitHub 자동화와 CI 운영
 
 이 문서는 자동화의 정본입니다. 도입 당시 검증 결과는
 [2026-10-29 자동화 기준 기록](records/2026-10-29-automation-baseline.md)에 분리해 보존합니다.
@@ -9,8 +9,8 @@
 |---|---|
 | Jira | 작업명, 담당자, 시작일·마감일, 상태, 스프린트 |
 | GitHub Issue | 목적, 상세 작업, 완료 조건, 제외 범위, 개발 논의 |
-| GitHub Actions | Jira·GitHub 동기화와 병합된 코드의 검증·배포 |
-| Vercel | 개발 Preview와 운영 Production |
+| GitHub Actions | Jira·GitHub 동기화와 PR·`dev` 코드의 CI 검증 (배포 없음) |
+| `IpgoITGO/ipgo-infra` `vercel/` | 승인된 Client SHA의 화면 배포 (단일 Vercel 프로젝트) |
 
 Jira와 GitHub Issue를 모두 남깁니다. 스프린트 배정, PR 승인과 병합은 사람이 수행하며 자동
 승인·자동 병합은 사용하지 않습니다.
@@ -24,9 +24,8 @@ Jira와 GitHub Issue를 모두 남깁니다. 스프린트 배정, PR 승인과 �
 | Issue 담당자 변경 | Jira 담당자 변경 |
 | Issue 신규 댓글 | Jira에 댓글 복제 |
 | PR 생성·재개·검토 전환·새 commit | PR에서 찾은 Jira 키를 진행 상태로 전환 |
-| `dev` PR·push | 코드 검사·테스트·build만 실행 (배포 없음) |
-| 개발 workflow 수동 실행 | 승인한 `expected_sha`가 dev 실행 SHA와 같을 때만 Preview 배포·alias·smoke test |
-| `main` push | Production 후보 build·배포·smoke test·운영 승격·작업 완료 처리 |
+| `dev` PR·push | `CI` workflow로 코드 검사·테스트·build만 실행 (배포 없음) |
+| `main` push | 이 저장소에서는 자동 실행 없음 (배포·작업 완료 처리 없음) |
 
 PR 자동 승인 또는 자동 병합과 Jira 스프린트 자동 배정은 실행 조건에 포함하지 않습니다.
 
@@ -101,7 +100,7 @@ PR은 제목·branch의 Jira 키만 읽으며 본문의 참고 키는 상태를 
 첫 보호 코드 반영은 동기화 workflow의 상태·실행 중인 run을 보관한 뒤 승인 범위에서 잠시 비활성화하고,
 옛 run이 끝났는지 확인한 후 진행합니다. dev 반영 SHA·정본/제외 설정을 확인하고 workflow를 재개한 뒤
 보호된 버전으로만 정리를 수행합니다. 그동안 Jira·GitHub의 수동 변경을 함께 관측합니다.
-dev 병합은 CI만 실행하며 실제 개발 배포는 승인 SHA의 별도 수동 실행입니다. 앱 코드·main 운영 배포 변경은 이 정리에 포함하지 않습니다.
+dev 병합은 CI만 실행하며 화면 배포는 Infra `vercel/`의 별도 승인 절차입니다. 앱 코드·배포 변경은 이 정리에 포함하지 않습니다.
 Client #85/#101/#102/#103/#107은 기존 Server 원본을 연결하고, Client #59~67과 AI #42는
 Jira에서 계속 추적한다는 근거를 남긴 뒤 `not_planned`로 종료합니다. Jira를 완료로 바꾸지 않습니다.
 실제 이관·종료는 대상·원문·댓글·담당을 보관하고 승인한 범위에서만 수행합니다.
@@ -156,9 +155,10 @@ Jira에서 계속 추적한다는 근거를 남긴 뒤 `not_planned`로 종료�
 
 ## 운영 배포 완료 규칙
 
-운영 workflow는 `main`의 `head_commit.message`에서 Jira 키를 찾아 해당 Jira 작업과 GitHub
-Issue를 완료 처리합니다. 표준 merge commit에는 `dev → main` PR 제목이 포함되므로 다음 규칙을
-지킵니다.
+옛 `Vercel 운영 배포` workflow가 `main` push 때 `jira-github-sync.mjs complete`로 merge commit
+메시지의 Jira 키를 완료 처리했습니다. 이 workflow를 제거했으므로 **현재 운영 배포 완료 처리는
+수동**입니다. 운영 배포 확인 뒤 GitHub Issue를 닫거나 Jira를 완료로 바꿉니다. 나중에 자동 완료를
+다시 연결할 때를 위해 `complete` 명령과 다음 제목 규칙은 유지합니다.
 
 - `dev → main` PR 제목에 운영 배포 후 완료할 Jira 키를 모두 넣습니다.
 - 한 건이면 `[IPGO-77] dev를 main에 반영`처럼 작성합니다.
@@ -166,10 +166,18 @@ Issue를 완료 처리합니다. 표준 merge commit에는 `dev → main` PR 제
 - PR 본문에만 적은 키는 merge commit 메시지에 포함되지 않으므로 완료 처리 대상으로 보지
   않습니다.
 
-키가 누락돼도 배포 자체는 성공할 수 있습니다. 이때 GitHub Issue를 수동으로 닫아 Jira 전환
-workflow를 실행하거나 Jira를 완료로 바꾼 뒤 정기 동기화가 Issue를 닫는지 확인합니다.
+GitHub Issue를 수동으로 닫으면 Jira 전환 workflow가 실행됩니다. Jira를 먼저 완료로 바꾸면
+정기 동기화가 Issue를 닫는지 확인합니다.
 
-## Vercel 배포
+## CI
+
+`.github/workflows/ci.yml`(`CI`)은 `dev` 대상 PR과 `dev` push에서 `verify` job 하나만 실행합니다.
+`npm ci --prefer-offline --no-fund`로 설치한 뒤 전체 `ci:check`를 실행하고 `build:ci`로 번들을
+만듭니다. `ci:check`에 타입 검사가 포함되므로 같은 job의 두 번째 `tsc -b`만 생략합니다. 기본
+`npm run build`는 계속 타입 검사 후 빌드합니다. 같은 PR·branch의 이전 실행은 새 실행이 시작되면 취소합니다.
+
+앱의 `npm ci`는 캐시를 우선 사용하되 lockfile·integrity·설치 스크립트·npm audit는 유지합니다.
+캐시가 없으면 온라인에서 내려받습니다. `node_modules`를 복원하거나 설치 성공을 생략하지 않습니다.
 
 ### 로컬 검사 선택
 
@@ -180,7 +188,7 @@ typecheck/자동화 테스트/검증 도구 테스트/CI 번들을 한 번씩 �
 `verify:local`은 `ci:check` → `build:ci` → `verify:browser` 순서로 실행합니다.
 포맷·타입·앱·자동화·검증 도구 검사는 `ci:check` 안에서 각각 한 번 수행하고, 성공한 뒤
 타입 검사 재호출 없이 번들을 만듭니다. 검사·번들·브라우저 중 하나라도 실패하거나 실행 중
-소스가 바뀌면 전체 결과는 실패입니다. 직접 `npm run build`와 PR·배포 검사는 유지합니다.
+소스가 바뀌면 전체 결과는 실패입니다. 직접 `npm run build`와 PR CI 검사는 유지합니다.
 브라우저 합성 fixture는 업로드 기간 목록의 빈 응답과 TEST 요금제 응답도 제공하며 알 수 없는 API와 쓰기 요청은
 계속 차단합니다. 계정 테스트의 초점은 대상 요소가 실제 초점을 받을 때까지 기다려 검사합니다.
 CSRF 검사는 서버 응답의 headerName을 따르는 두 헤더 이름과 403 뒤 갱신·재사용을 확인합니다.
@@ -191,62 +199,20 @@ CSRF 검사는 서버 응답의 headerName을 따르는 두 헤더 이름과 403
 작업 준비·완료 설명의 위치와 도구 제약 재사용은 [실행 환경과 기록 준비](rules/workflow.md#실행-환경과-기록-준비)를 따릅니다.
 자동 보고서는 전체 PR CI 통과나 실제 업무 성공을 뜻하지 않습니다.
 
-| branch | Vercel 환경 | 고정 주소 |
-|---|---|---|
-| `dev` | Preview | `https://ipgo-client-dev.vercel.app` |
-| `main` | Production | `https://ipgo-client.vercel.app` |
+## 화면 배포 (Infra)
 
-PR·dev push는 `npm ci --prefer-offline --no-fund`와 전체 `ci:check`를 실행한 뒤 `build:ci`로
-번들을 만듭니다. `ci:check`에 타입 검사가 포함되므로 같은 job의 두 번째 `tsc -b`만 생략합니다.
-같은 이름의 필수 CI step은 유지해 정확 SHA 증거 검증과 호환합니다. 기본 `npm run build`는
-계속 타입 검사 후 빌드하며 로컬/Vercel 경로는 그대로입니다.
+이 저장소에는 배포 workflow·Vercel 설정 파일이 없습니다. 화면 배포는 `IpgoITGO/ipgo-infra`의
+`vercel/`이 승인된 Client SHA를 가져와 단일 Vercel 프로젝트로 조립·배포합니다.
 
-수동 dev 배포는 기존 정확 SHA의 성공한 dev push CI 증거를 검증하고, 운영 배포는 전체
-`ci:check`를 직접 수행합니다. 각 환경의 최종 Vercel 빌드·승인·smoke·운영 승격은 유지합니다.
+- 운영 주소는 `https://ipgo.iwhya.kr`이며 `/api` 요청은 같은 origin에서 Server 서비스로 전달합니다.
+- SPA rewrite·`push-sw.js` 캐시 헤더·`/api` 전달은 Infra의 `vercel.json`이 정합니다.
+- 배포 build는 `VITE_ENABLE_MSW=false npm run build`이므로 배포 화면에서 MSW는 꺼져 있습니다.
+- `VITE_TOSS_CLIENT_KEY`는 그 Vercel 프로젝트의 환경 변수로 관리합니다.
+- 배포·복구 절차와 승인 범위는 Infra `vercel/` 문서를 따릅니다. 배포 뒤 기본 경로 확인이 필요하면
+  `DEPLOYMENT_URL=<주소> node scripts/automation/smoke-test.mjs`를 수동으로 실행할 수 있습니다.
 
-앱의 `npm ci`는 캐시를 우선 사용하되 lockfile·integrity·설치 스크립트·npm audit는 유지합니다.
-캐시가 없으면 온라인에서 내려받습니다. `node_modules`를 복원하거나 설치 성공을 생략하지 않습니다.
-개발·운영 deploy job에서는 Vercel 빌드 밖의 앱 `npm ci`를 실행하지 않습니다.
-`prepare-vercel-build.mjs`가 두 환경 모두 `installCommand`를 `npm ci --prefer-offline --no-fund`로
-고정해 Vercel 빌드 안에서 한 번 설치합니다. Preview는 기존 `VITE_ENABLE_MSW=false npm run build`,
-Production은 `npm run ci:check && npm run build:ci` 순서로 실행합니다. 전체 검사에 포함된 타입 검사를
-다시 호출하지 않고 최종 번들을 만듭니다. 직접 `npm run build`와 Preview의 타입 검사는 유지합니다. 운영의 전체 검사를 생략하거나
-게시 뒤로 옮기지 않습니다. 설치·검사·타입 검사·빌드 중 하나라도 실패하면 후보 게시/alias/승격으로
-진행하지 않습니다. PR/dev push의 설치·전체 CI·빌드와 정확 SHA 증거 검사는 유지합니다.
-Vercel CLI는 검토한 정확 `x.y.z` 버전만 허용하고, OS/아키텍처/실제 Node 버전/CLI 버전별로
-`runner.temp/vercel-npm-cache/_cacache`만 별도 보관합니다. 매번 global install을 수행하며
-캐시된 실행 파일·`.vercel` 환경 파일·인증정보·npm 로그는 보관하지 않습니다. CLI 설치는
-`prefer-offline` 없이 메타데이터의 최신성 확인을 유지합니다. 기존 앱 캐시와 서로 오염시키지 않습니다.
-
-다음 실제 승인 배포에서 앱 설치·CLI 캐시 hit/miss·CLI 설치·빌드 job/step 시간을 비교합니다.
-로컬 통과와 실제 Actions 캐시 적중/단축 효과는 구분하며, 측정용 배포를 추가 실행하지 않습니다.
-
-- 개발: 승인 SHA·dev 수동 실행 gate를 확인하고 `preview-alias-preflight.mjs`로 두 고정 주소의
-  게시 전 ID/URL을 SHA·project·org에 묶어 runner의 `0600` 백업 파일에 저장합니다. 모든 프로젝트 도메인에
-  `gitBranch=dev` 연결이 없어야 합니다. API 실패·잘린 목록(100개를 넘는 경우 포함)·잘못된 응답이면 게시를 차단합니다.
-  `vercel deploy --prebuilt`로 Preview 후보를 만든 뒤 백업과 현재 주소를 대조하고 네 smoke 경로를 검사합니다.
-  예상 밖 선할당이 후보를 가리키면 해당 주소만 게시 전 원본으로 복구하며, 다른 작업의 연결은 보존합니다.
-  백업 SHA·project·org 불일치나 누락은 전환 전에 거부합니다.
-- CLI 65.1.0의 `--skip-domain`은 Production 전용이므로 Preview에 추가하지 않습니다.
-  실제 관측한 `ipgo-dev.iwhya.kr`의 `gitBranch=dev` 설정은 **다음 배포 전 별도 승인·정리가 필요한 선행 조건**입니다.
-  이번 코드 변경은 Vercel 설정이나 실제 주소를 바꾸지 않으며, 설정을 유지하면 새 가드가 게시 전에 실패합니다.
-  도메인 설정 정리 시 운영 주소 자동 할당에 미치는 영향도 검토하며 단순히 branch를 지워 해결했다고 간주하지 않습니다.
-  공식 근거: [CLI deploy](https://vercel.com/docs/cli/deploy#skip-domain),
-  [Project domains API](https://vercel.com/docs/rest-api/projects/retrieve-project-domains).
-- 각 전환 직전 기존 연결이 그대로인지 확인하고 두 alias를 후보로 연결한 뒤 API 연결과 두 주소의
-  동일 smoke 경로를 확인합니다. 부분 전환이나 후검증 실패 시 시도한 주소를 각각의 이전 deployment로
-  복구하고 API/HTTP를 다시 확인합니다. 복구 중 한 주소가 실패해도 다른 주소의 복구는 계속하며 workflow는 실패로 남깁니다.
-- 복구 때 다른 작업의 새 연결을 발견하면 덮어쓰지 않고 복구 실패로 보고합니다. CLI stderr/API 본문은
-  인증정보 보호를 위해 출력하지 않으며 단계·CLI 종료 코드·복구 성공/실패 주소를 남깁니다.
-- 수동 개발 배포는 같은 dev ref에서 직렬 실행해 새 dispatch가 진행 중인 전환을 자동 취소하지 않도록 합니다.
-  `development` 환경에는 현재 별도 reviewer 대기가 없으므로 서버 검증을 끝내기 전에 Client를 미리 dispatch하지 않습니다.
-  PR/push의 오래된 CI 취소는 유지합니다. SIGINT/SIGTERM 감지는 가능한 경우 복구를 시도하지만, 러너 유실·SIGKILL·
-  강제 종료 및 복구 API 장애에는 자동 복구를 보장하지 않습니다. 그때는 기록된 이전 URL로 아래 수동 복구를 수행합니다.
-  게시 명령이 후보 URL을 반환하기 전에 실패한 경우도 게시 전 백업으로 상태를 확인하고 수동 복구합니다.
-- 운영: `vercel deploy --prebuilt --prod --skip-domain`으로 Production 후보를 만듭니다.
-- 운영 후보의 `/`, `/login`, `/dashboard`, `/mockServiceWorker.js`가 정상일 때만
-  `vercel promote`로 승격합니다.
-- 운영 후보 검증이 실패하면 기존 운영 alias는 유지됩니다.
+옛 Client 전용 `Vercel 개발 배포`·`Vercel 운영 배포` workflow와 관련 스크립트, 루트 `vercel.json`은
+IPGO-284에서 제거했습니다. 과거 실행 기록은 `docs/records/`에 그대로 보존합니다.
 
 ## GitHub 설정
 
@@ -254,9 +220,6 @@ Vercel CLI는 검토한 정확 `x.y.z` 버전만 허용하고, OS/아키텍처/�
 
 | 이름 | 용도 |
 |---|---|
-| `VERCEL_ORG_ID` | Vercel Team ID |
-| `VERCEL_PROJECT_ID` | Vercel Project ID |
-| `VERCEL_CLI_VERSION` | 검토 후 고정한 Vercel CLI 버전 |
 | `JIRA_BASE_URL` | Jira Cloud 주소 |
 | `JIRA_PROJECT_KEY` | 동기화할 Jira 프로젝트 키 |
 | `JIRA_SYNC_CREATED_AFTER` | 기존 연결 작업을 조회할 시작일 (`YYYY-MM-DD`) |
@@ -268,14 +231,12 @@ Vercel CLI는 검토한 정확 `x.y.z` 버전만 허용하고, OS/아키텍처/�
 
 | 이름 | 용도 |
 |---|---|
-| `VERCEL_TOKEN` | Vercel CLI 배포 인증 |
 | `JIRA_USER_EMAIL` | Jira API 사용자 |
 | `JIRA_API_TOKEN` | Jira API 인증 token |
 | `PROJECTS_TOKEN` | GitHub Projects read/write 권한의 fine-grained token |
 
 Secret 값은 GitHub 설정 화면에서 직접 입력합니다. 저장소, Issue, PR, 문서, workflow log에는
-값을 복사하지 않습니다. `VERCEL_TOKEN`은 Repository Secret 또는 `development`와 `production`
-Environment에 각각 등록할 수 있습니다.
+값을 복사하지 않습니다. 옛 배포용 `VERCEL_*` 설정은 이 저장소의 workflow에서 더 이상 사용하지 않습니다.
 
 ## 브랜치 보호
 
@@ -287,9 +248,7 @@ Environment에 각각 등록할 수 있습니다.
 
 1. Jira 후보 수와 GitHub 연결 수를 읽기 방식으로 확인합니다.
 2. `JIRA_AUTO_CREATE_AFTER`와 `JIRA_AUTO_CREATE_LIMIT`가 의도한 범위인지 확인합니다.
-3. 배포 대상 Team·Project·branch·commit과 environment를 확인합니다.
-4. Secret은 이름과 등록 여부만 확인하고 값을 출력하지 않습니다.
-5. 운영 배포라면 사용자 영향, 검증 결과와 rollback 대상을 확인합니다.
+3. Secret은 이름과 등록 여부만 확인하고 값을 출력하지 않습니다.
 
 과거 작업을 일괄 생성할 때는 후보 수를 검토한 뒤에만 기준 시각과 한도를 조정합니다.
 
@@ -307,55 +266,16 @@ VITE_ENABLE_MSW=true npm run build
 
 1. `Jira GitHub 동기화`를 수동 실행하고 신규 생성 수·중복·실패를 확인합니다.
 2. Jira 댓글 하나와 GitHub 댓글 하나가 각각 반대쪽에 한 번만 생기는지 확인합니다.
-3. `dev` PR·병합 후 전체 CI를 확인합니다. 실제 개발 배포는 별도로 전체 SHA를 승인받아 dev에서
-   workflow를 수동 실행하고 `expected_sha`를 전달한 뒤 후보·두 alias와 네 smoke 경로를 확인합니다.
-4. 승인된 `dev → main` PR 병합 후 운영 후보 검증과 승격을 확인합니다.
-5. PR 제목의 Jira 작업과 GitHub Issue가 완료됐는지 확인합니다.
-
-개발 배포는 승인 SHA의 수동 실행만 허용합니다. `main` 병합은 기존 운영 승인 환경을 거쳐 후보 검증·승격을 수행합니다.
+3. `dev` PR·병합 후 `CI` workflow의 전체 검사를 확인합니다.
+4. 화면 배포는 Infra `vercel/`에서 승인된 Client SHA로 수행하고 결과를 확인합니다.
+5. 운영 배포 뒤 PR 제목의 Jira 작업과 GitHub Issue를 수동으로 완료 처리합니다.
 
 ## 장애와 복구
 
 | 상황 | 조치 |
 |---|---|
-| 개발 alias 오류·자동 복구 실패 | 전환 로그의 각 이전 URL에 `ipgo-client-dev.vercel.app`·`ipgo-dev.iwhya.kr`를 각각 다시 연결하고 API/네 smoke 경로 확인. 서로 다른 이전 연결을 한 배포로 합치지 않음 |
-| 운영 오류 | 정상 Production deployment를 `vercel rollback` 또는 다시 promote |
+| 화면 배포 오류 | Infra `vercel/`의 복구 절차를 따름 (이 저장소에서는 배포·rollback하지 않음) |
 | 신규 생성 한도 초과 경고     | 기존 연결 갱신 결과와 보류 키 확인 → 저장소 분류·기존 Issue 연결 대조 → 승인 후 신규 생성 재개 |
 | 잘못된 대상 쓰기·동기화 오류 | workflow 비활성화 → 양쪽 기록 대조 → 설정·코드 수정과 로컬 검증 → 승인 후 수동 실행            |
 | 기간 충돌 | Jira 시작일·마감일을 정리한 뒤 workflow 재실행 |
-| 운영 완료 키 누락 | GitHub Issue를 닫아 Jira event 동기화하거나 Jira 완료 후 poll 확인 |
-
-rollback은 새 운영 push의 자동 alias 연결에 영향을 줄 수 있으므로 복구 후 정상 deployment를
-명시적으로 promote하고 다음 배포가 실제 운영 주소에 연결되는지 확인합니다.
-
-## 개발 배포 승인
-
-### 중복 빌드 줄이기
-
-PR/dev push는 기존 `npm ci`·전체 `ci:check`·`npm run build` 검사를 유지한다.
-승인된 dev의 수동 배포는 `verify-source-ci.mjs`로 정확한 SHA의 최신 dev push CI 증거를 검증한다.
-같은 workflow·저장소·branch·성공한 최신 attempt의 `verify`와 필수 npm 설치/전체 검사/빌드 step이 모두 성공해야 한다.
-목록·job 누락, CI 실패/진행 중, PR CI, 다른 SHA, 확인 중 rerun이 시작되면 중단한다.
-증거가 없다고 검사 없이 배포하거나 자동으로 재실행하지 않는다. 이 확인 뒤에만 수동 배포의 `npm ci`·`ci:check`·일반 빌드를 생략한다.
-환경 승인을 받은 `deploy`가 Preview 환경을 가져와 `VITE_ENABLE_MSW=false npm run build`를
-`vercel build`로 한 번 수행하고 그 결과를 `vercel deploy --prebuilt`로 게시한다.
-빌드 실패 시 게시/alias 변경으로 넘어가지 않는다. PR의 환경과 Preview 환경이 같다고 가정해
-PR `dist`를 배포에 재사용하지 않는다. 승인 SHA·도메인·환경·CLI 버전·smoke/복구 검사는 유지한다.
-dev가 아닌 수동 실행도 일반 빌드 검사는 생략하지 않으며 실제 배포는 기존 조건으로 차단한다.
-최신 성공 CI를 읽기 위해 GitHub token에는 `actions: read`만 추가한다. 배포 job의 앱 설치는
-Vercel 빌드 안의 한 번으로 합치며 환경/SHA·Preview 빌드·alias·smoke 검사는 유지한다.
-총 배포 시간에는 준비·CI 증거 조회·승인 대기·최종 Vercel 빌드/게시·smoke/기록을 포함한다.
-이번 변경만으로 실제 시간 단축이나 총 10분대 달성을 검증했다고 보고하지 않는다.
-
-### 기존 승인 경계
-
-`Vercel 개발 배포` workflow는 PR/dev push에서 `verify`만 실행합니다. 배포는 dev에서
-`workflow_dispatch`로 승인된 전체 SHA를 `expected_sha`에 넣어 실행합니다. 실행 SHA와 다르거나
-dev가 아니면 Vercel API 호출 전에 중단합니다. 새 commit으로 승인 SHA를 임의 교체하지 않습니다.
-
-`vercel.json`의 `git.deploymentEnabled=false`로 Git 연동 자동 배포도 차단합니다.
-[공식 Git 설정](https://vercel.com/docs/project-configuration/git-configuration)을 따르며
-기존 Production Actions는 유지합니다. 검증만 요청받은 작업에서는 수동 배포를 실행하지 않습니다.
-
-복구는 이전 배포 URL과 두 개발 alias를 사전에 기록하고, 승인 후 검증 실패 시 해당 이전
-Preview에 alias를 다시 연결합니다. 코드 dev 반영과 실제 배포 성공은 별도로 보고합니다.
+| 운영 배포 후 작업 완료 | GitHub Issue를 닫아 Jira event 동기화하거나 Jira 완료 후 poll 확인 |

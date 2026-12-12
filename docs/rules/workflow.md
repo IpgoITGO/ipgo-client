@@ -115,8 +115,8 @@ README 변경이 없으면 PR에 이유를 한 줄로 남깁니다. 최초 빈 `
 - GitHub Issue 제목은 `[IPGO-77] 작업명`처럼 Jira 키를 포함합니다.
 - feature PR은 제목·본문·branch 중 한 곳 이상에 Jira 키를 포함해 PR 생성 시 Jira를 진행 상태로
   바꿀 수 있게 합니다.
-- `dev → main` PR 제목에는 운영 배포 후 완료할 Jira 키를 모두 포함합니다. 운영 workflow는
-  `main`의 merge commit 메시지에서 키를 읽으므로 PR 본문에만 적으면 완료 처리되지 않습니다.
+- `dev → main` PR 제목에는 운영 배포 후 완료할 Jira 키를 모두 포함합니다. 옛 운영 workflow를
+  제거해 `main` 병합 후 자동 완료 처리는 없으므로 운영 배포 확인 뒤 수동으로 완료합니다.
 - PR 승인과 병합, Jira 스프린트 배정은 사람이 수행합니다.
 
 ### 담당자 배정
@@ -130,8 +130,8 @@ README 변경이 없으면 PR에 이유를 한 줄로 남깁니다. 최초 빈 `
   확인한 뒤 수동으로 정리합니다.
 
 여러 작업을 한 번에 배포하면 PR 제목 앞에 `[IPGO-73][IPGO-74]`처럼 완료 대상을 모두 적습니다.
-운영 배포 후 Jira와 GitHub Issue가 닫히지 않았다면 GitHub Issue를 수동으로 닫고 Jira 전환
-workflow가 성공했는지 확인하거나 Jira를 완료로 바꾼 뒤 정기 동기화를 확인합니다.
+운영 배포 후에는 GitHub Issue를 수동으로 닫고 Jira 전환 workflow가 성공했는지 확인하거나
+Jira를 완료로 바꾼 뒤 정기 동기화를 확인합니다.
 
 ## PR 검토와 승인
 
@@ -173,7 +173,8 @@ workflow가 성공했는지 확인하거나 Jira를 완료로 바꾼 뒤 정기 
 
 | 반영 branch | 실행 시점 | 결과 |
 |---|---|---|
-| `dev` | feature PR을 사람이 병합한 뒤 | Vercel Preview build와 개발 고정 주소 갱신 |
-| `main` | `dev → main` PR을 승인받아 사람이 병합한 뒤 | Production 후보 build·smoke test·승격 |
+| `dev` | feature PR·병합 push | `CI` workflow의 검사·테스트·build (배포 없음) |
+| `main` | `dev → main` PR을 승인받아 사람이 병합한 뒤 | 이 저장소에서는 자동 실행 없음 |
 
-배포 주소, 설정 이름, 검증과 복구 절차는 [자동화 운영](../automation.md)을 따릅니다.
+화면 배포는 `IpgoITGO/ipgo-infra`의 `vercel/`이 승인된 Client SHA로 수행합니다.
+자세한 내용은 [자동화 운영](../automation.md)을 따릅니다.

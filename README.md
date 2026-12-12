@@ -55,15 +55,12 @@ MSW에는 사업자번호가 없는 합성 계정도 있으며, 실제 기존 �
 가입은 서버 선택 수신 → 프론트 배포 → 서버 필수 검증 순서로 맞춥니다.
 실제 가입·결제·탈퇴나 배포는 이 부분 구현의 검증에 포함하지 않습니다.
 
-개발 수동 배포는 같은 SHA의 성공한 dev push CI에서 전체 `ci:check`·빌드 증거를 확인해 재사용하고, Vercel Preview 환경에서 최종 빌드를 한 번 수행합니다. PR·push의 빌드 검사는 유지하며 세부사항은 [자동화 운영](docs/automation.md)을 따릅니다.
+이 저장소의 `CI` workflow는 `dev` PR·push에서 `ci:check`의 타입 검사가 통과한 뒤 `build:ci`로
+번들을 생성하며 배포하지 않습니다. 기본 `npm run build`는 타입 검사를 유지합니다. 설치는 기존
+`npm ci`와 감사 검사를 유지하면서 다운로드 캐시를 우선 사용합니다.
 
-CI는 `ci:check`의 타입 검사가 통과한 뒤 `build:ci`로 번들을 생성합니다. 로컬·Vercel의 기본
-`npm run build`는 타입 검사를 유지합니다. 설치는 기존 `npm ci`와 감사 검사를 유지하면서
-다운로드 캐시를 우선 사용하고, Vercel CLI 패키지는 별도 캐시로 재사용합니다.
-
-개발·운영 배포의 앱 의존성 설치는 Vercel 빌드 안의 `npm ci` 한 번으로 수행합니다.
-운영의 전체 `ci:check`는 그 설치 후 앱 빌드 전에 실행하며 실패하면 게시하지 않습니다.
-설치·검증 순서와 로컬 확인 범위는 [자동화 운영](docs/automation.md)을 따릅니다.
+화면 배포는 `IpgoITGO/ipgo-infra`의 `vercel/`이 승인된 Client SHA로 단일 Vercel 프로젝트에
+수행합니다. 설치·검증 순서와 로컬 확인 범위는 [자동화 운영](docs/automation.md)을 따릅니다.
 
 자동화 설정·검증 도구만 바뀐 로컬 작업은 `npm run verify:automation`으로 검사합니다.
 앱/의존성/빌드 설정 변경은 이 경로가 거부하며, PR의 전체 검사는 유지합니다. [검사 선택](docs/automation.md#로컬-검사-선택)을 따릅니다.
@@ -267,10 +264,10 @@ worktree에서도 소스 지문 계산이 디렉터리를 파일로 읽지 않�
 | `VITE_TOSS_CLIENT_KEY` | 아니요 | 토스페이먼츠 카드 등록창 클라이언트 키(`test_ck_...`). 없고 MSW가 켜져 있으면 결제사 없이 가짜로 돌아오고, 둘 다 없으면 결제를 시작할 수 없습니다.                      |
 | `API_PROXY_TARGET`     | 아니요 | 개발 서버가 `/api` 요청을 넘겨 줄 서버 주소(예: `http://localhost:8080`). 브라우저에는 노출되지 않습니다. 실제 서버로 확인할 때는 `VITE_ENABLE_MSW`를 `false`로 둡니다. |
 
-배포 화면(Vercel)에서는 `vercel.json`이 `/api/*` 요청을 개발 서버
-`https://ipgo-dev-api.iwhya.kr/api/*`로 넘깁니다. 배포 화면을 실제 서버로 보려면 Vercel 환경 변수
-`VITE_ENABLE_MSW`를 `false`로 두고 다시 배포합니다. 운영 서버 주소가 따로 생기면 `main`에 반영하기 전에
-이 주소를 바꿉니다.
+배포 화면(`https://ipgo.iwhya.kr`)은 `IpgoITGO/ipgo-infra`의 `vercel/` 설정으로 만들어지며
+`/api/*` 요청은 같은 origin에서 Server 서비스로 전달됩니다. 이 저장소에는 `vercel.json`이 없습니다.
+배포 build는 `VITE_ENABLE_MSW=false npm run build`라 MSW가 꺼져 있고, `VITE_TOSS_CLIENT_KEY`는
+그 Vercel 프로젝트의 환경 변수로 관리합니다.
 
 `.env`와 `.env.*`는 Git에서 제외됩니다. `VITE_*` 값은 build 결과에 포함되어 브라우저에서
 확인할 수 있으므로 token, 비밀번호, private API key를 넣으면 안 됩니다. 실제 비밀값은
@@ -420,8 +417,8 @@ flowchart LR
   생성 한도를 넘으면 신규 생성만 보류하고 기존 연결 작업은 계속 갱신합니다.
 - Issue 제목에 Jira 키를 명시합니다. 본문에 적힌 참고 키만으로 작업을 연결하지 않습니다.
 - GitHub Issue의 기간은 조직 Project `IpgoITGO 작업 일정`의 `시작일`·`마감일` 필드에 표시합니다.
-- `dev` 병합은 CI만 실행하고 개발 배포는 승인 SHA로 수동 실행합니다. `main` 병합은 운영 후보 검증·승격을 시작합니다.
-- `dev → main` PR 제목에는 운영 배포 후 완료할 Jira 키를 모두 포함합니다.
+- `dev` PR·병합은 `CI`만 실행합니다. 화면 배포는 Infra `vercel/`이 승인된 Client SHA로 수행합니다.
+- `dev → main` PR 제목에는 운영 배포 후 완료할 Jira 키를 모두 포함합니다. 운영 배포 후 완료 처리는 현재 수동입니다.
 - PR 자동 승인·자동 병합과 Jira 스프린트 자동 배정은 하지 않습니다.
 
 필요한 GitHub Variables·Secrets와 복구 절차는 [자동화 운영 문서](docs/automation.md)를 따릅니다.
@@ -513,16 +510,9 @@ AI의 CALCULATE `accuracyEvaluation`은 선택적 확장 필드입니다. 원본
 
 ## 개발 배포 전 검증
 
-PR/dev push는 코드 검사·테스트·build만 수행합니다. 실제 개발 배포는 정확한 전체 commit SHA를
-승인받은 뒤 `Vercel 개발 배포`를 dev에서 수동 실행하고 `expected_sha`로 전달합니다.
-Git 연동 자동 배포도 꺼져 있으며 자세한 승인·복구 절차는 [자동화 운영](docs/automation.md)을 따릅니다.
-개발 배포는 게시 전에 두 고정 주소의 원본 연결을 승인 SHA·project·org와 함께 기록합니다.
-프로젝트에 `dev` 자동 연결 도메인이 있거나 도메인 목록을 완전히 확인하지 못하면 게시 전에 차단합니다.
-현재 Vercel CLI 65.1.0의 `--skip-domain`은 운영 전용입니다. 현재의 `dev` 도메인 연결 설정은
-다음 실제 배포 전에 별도 승인으로 정리해야 하며, 설정 정리 전에는 새 가드가 배포를 막습니다.
-후보 URL 검사 후 게시 전 원본을 기준으로 전환·후검증합니다. 예상 밖 선할당도 탐지해 원본으로 복구합니다.
-전환/검증 실패 시 각 이전 연결로 복구하고 복구 결과도 확인합니다. 러너 강제 종료·복구 API 실패는
-자동 복구를 보장할 수 없으므로 기록된 이전 URL로 수동 복구합니다.
+PR/dev push는 `CI` workflow로 코드 검사·테스트·build만 수행하며 이 저장소에서 배포하지 않습니다.
+화면 배포는 검증된 정확한 Client commit SHA를 승인받은 뒤 `IpgoITGO/ipgo-infra`의 `vercel/`
+절차로 단일 Vercel 프로젝트(`https://ipgo.iwhya.kr`)에 수행합니다. 배포 확인·복구 절차는 Infra 문서를 따릅니다.
 
 ## 내 입고량 저장
 
